@@ -1,4 +1,4 @@
-﻿using Android.Views;
+using Android.Views;
 using Android.Views.InputMethods;
 using AndroidX.Core.View;
 using Microsoft.Maui.Controls.Platform;
@@ -43,6 +43,11 @@ namespace Syncfusion.Maui.Toolkit.Popup
 		/// </summary>
 		int _oldRootViewHeight = -1;
 
+		/// <summary>
+		/// Backing field to store the values the popup size and position depend on, as of the previous layout pass.
+		/// </summary>
+		(int, int, double, double, double, double, double, double, int, int, int, int, int, int, int, int)? _lastLayoutState;
+
 		#endregion
 
 		#region Constructor
@@ -72,6 +77,8 @@ namespace Syncfusion.Maui.Toolkit.Popup
 		/// </summary>
 		internal void WirePlatformSpecificEvents()
 		{
+			_lastLayoutState = null;
+
 			if (PopupExtension.GetMainPage() is Page mainPage && mainPage is not null && mainPage.Handler is not null && mainPage.Handler.MauiContext is not null)
 			{
 				IMauiContext context = mainPage.Handler.MauiContext;
@@ -263,8 +270,22 @@ namespace Syncfusion.Maui.Toolkit.Popup
 
 				if (IsOpen && _popupView is not null)
 				{
-					ResetPopupWidthHeight();
-					_popupView.InvalidateForceLayout();
+					var relativeViewLocation = new int[2];
+					var nativeRelativeView = _relativeView?.Handler?.PlatformView as PlatformView;
+					nativeRelativeView?.GetLocationOnScreen(relativeViewLocation);
+
+					var layoutState = (ScreenWidth, ScreenHeight, StatusBarHeight,
+						(double)SafeAreaAtLeft, (double)SafeAreaAtTop, (double)SafeAreaAtRight, (double)SafeAreaAtBottom, _keyboardHeight,
+						_decorViewContent.Width, _decorViewContent.Height, platformRootView.Width, platformRootView.Height,
+						relativeViewLocation[0], relativeViewLocation[1], nativeRelativeView?.Width ?? 0, nativeRelativeView?.Height ?? 0);
+
+					// Without ShowOverlayAlways the popup is part of the app window, so invalidating it on an unchanged pass would request the next one endlessly.
+					if (ShowOverlayAlways || !layoutState.Equals(_lastLayoutState))
+					{
+						_lastLayoutState = layoutState;
+						ResetPopupWidthHeight();
+						_popupView.InvalidateForceLayout();
+					}
 				}
 
 				_oldDecorViewHeight = _decorViewContent.Height;
